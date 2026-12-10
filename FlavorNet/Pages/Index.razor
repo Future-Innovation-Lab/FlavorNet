@@ -23,17 +23,32 @@
 
 @if (Reviews == null)
 {
-    <p><em>Open AI Magic Happening...</em></p>
-
-    <span class="loader"></span>
+    <p><em>Loading...</em></p>
 }
 else
 {
-    <button @onclick="RefreshPage">
+    <button @onclick="RefreshPage" disabled="@IsScoring">
         Open AI Magic
     </button>
 
-   
+    @if (IsScoring)
+    {
+        <div class="my-3">
+            <p class="mb-1">
+                <em>Open AI Magic Happening...</em>
+                @(Total == 0 ? "Finding reviews to score" : $"Scoring review {Math.Min(Done + 1, Total)} of {Total}")
+            </p>
+            <div class="progress" role="progressbar" aria-label="Open AI scoring progress"
+                 aria-valuenow="@Percent" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: @(Percent)%">@(Percent)%</div>
+            </div>
+        </div>
+    }
+    else if (LastRunMessage is not null)
+    {
+        <p class="my-2"><em>@LastRunMessage</em></p>
+    }
+
 
     <table class="table">
         <thead>
@@ -88,11 +103,37 @@ else
     }
    
 
-    public async void RefreshPage()
+    private bool IsScoring { get; set; }
+    private int Done { get; set; }
+    private int Total { get; set; }
+    private string? LastRunMessage { get; set; }
+    private int Percent => Total == 0 ? 0 : Done * 100 / Total;
+
+    public async Task RefreshPage()
     {
-        Reviews = null;
-        await FavorDb.UpdateAllSentiment();
-        Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+        IsScoring = true;
+        Done = Total = 0;
+        LastRunMessage = null;
+
+        var progress = new Progress<(int Done, int Total)>(p =>
+        {
+            Done = p.Done;
+            Total = p.Total;
+            _ = InvokeAsync(StateHasChanged);
+        });
+
+        try
+        {
+            await FavorDb.UpdateAllSentiment(progress);
+            LastRunMessage = Total == 0 ? "All reviews are already scored." : $"Scored {Total} review(s).";
+        }
+        finally
+        {
+            IsScoring = false;
+        }
+
+        using var context = DbFactory.CreateDbContext();
+        Reviews = context.Reviews?.OrderBy(x => x.Sentiment).ToList();
     }
 }
 

@@ -17,14 +17,16 @@ namespace FlavorNet.Services
             _summaryProcessor = summaryProcessor;
 
         }
-        
-        public async Task UpdateAllSentiment()
+
+        public async Task UpdateAllSentiment(IProgress<(int Done, int Total)>? progress = null)
         {
             string apiKey = _configuration["OpenAiKey"];
             string apiEndpoint = _configuration["OpenAiEndpoint"];
             string model = _configuration["OpenAiModel"];
 
             var reviews = _context.Reviews.Where(x => x.Sentiment == null).ToList();
+            int done = 0;
+            progress?.Report((done, reviews.Count));
 
             foreach (var review in reviews)
             {
@@ -44,10 +46,12 @@ namespace FlavorNet.Services
                 review.Summary = summary;
 
                 _context.Reviews.Update(review);
+
+                // save as we go so finished reviews are kept if the page is closed mid-run
+                await _context.SaveChangesAsync();
+
+                progress?.Report((++done, reviews.Count));
             }
-
-            await _context.SaveChangesAsync();
-
         }
     }
 }
