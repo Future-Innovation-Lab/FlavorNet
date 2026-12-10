@@ -14,6 +14,7 @@ namespace FlavorNet.Data
         [StringLength(100, ErrorMessage = "Reviewer cannot exceed 100 characters.")]
         public string? Reviewer { get; set; }
 
+        [Required]
         [StringLength(4096, ErrorMessage = "Comment cannot exceed 4000 characters.")]
         public string? Comment { get; set; }
 
